@@ -61,3 +61,43 @@ CREATE TABLE public.sale_order_item (
     CONSTRAINT fk_sale_order_item_sale_order FOREIGN KEY (sale_order_id) REFERENCES public.sale_order(id),
     CONSTRAINT fk_sale_order_item_product FOREIGN KEY (product_id) REFERENCES public.product(id)
 );
+CREATE TABLE IF NOT EXISTS public.review
+(
+    review_id integer NOT NULL DEFAULT nextval('review_review_id_seq'::regclass),
+    member_id integer NOT NULL DEFAULT nextval('review_member_id_seq'::regclass),
+    product_id integer NOT NULL DEFAULT nextval('review_product_id_seq'::regclass),
+    saleorder_id integer NOT NULL DEFAULT nextval('review_saleorder_id_seq'::regclass),
+    review_content text COLLATE pg_catalog."default",
+    last_updated date,
+    review_rating integer,
+    CONSTRAINT review_pkey PRIMARY KEY (review_id),
+    CONSTRAINT member_idfk FOREIGN KEY (member_id)
+        REFERENCES public.member (id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION,
+    CONSTRAINT product_idfk FOREIGN KEY (product_id)
+        REFERENCES public.product (id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION,
+    CONSTRAINT saleorder_idfk FOREIGN KEY (saleorder_id)
+        REFERENCES public.sale_order_item (id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION
+)
+CREATE TABLE IF NOT EXISTS public.comment
+(
+    comment_id integer NOT NULL DEFAULT nextval('comment_comment_id_seq'::regclass),
+    member_id integer NOT NULL DEFAULT nextval('comment_member_id_seq'::regclass),
+    review_id integer NOT NULL DEFAULT nextval('comment_review_id_seq'::regclass),
+    comment_content text COLLATE pg_catalog."default",
+    reply_content text COLLATE pg_catalog."default",
+    CONSTRAINT comment_pkey PRIMARY KEY (comment_id),
+    CONSTRAINT member_idfk FOREIGN KEY (member_id)
+        REFERENCES public.member (id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION,
+    CONSTRAINT review_idfk FOREIGN KEY (review_id)
+        REFERENCES public.review (review_id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION
+)
