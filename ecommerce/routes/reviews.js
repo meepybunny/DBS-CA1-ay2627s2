@@ -6,4 +6,8 @@ const { verifyToken } = require("../middleware/auth");
 router.post("/", verifyToken, reviewsController.createReview);
 // lets a logged-in member update their own review
 router.put("/:id", verifyToken, reviewsController.updateReview);
+// lets a logged in member retrieve all their reviews
+router.get("/retrieve/all", verifyToken, reviewsController.getMyReviews);
+// lets a logged-in member delete their own review
+router.delete("/:id", verifyToken, reviewsController.deleteReview);
 module.exports = router;

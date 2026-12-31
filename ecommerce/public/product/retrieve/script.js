@@ -9,7 +9,14 @@ document.addEventListener("DOMContentLoaded", () => {
     window.location.href = "/auth/login";
     return;
   }
-  loadProducts();
+
+  // ?id=11 in the URL shows one product, otherwise show all products
+  const productId = new URLSearchParams(window.location.search).get("id");
+  if (productId) {
+    loadProduct(productId);
+  } else {
+    loadProducts();
+  }
 });
 
 // =============================================================
@@ -88,9 +95,69 @@ function renderProducts(products) {
           <button class="btn-review" onclick="goToReview(${p.id}, '${encodeURIComponent(p.name)}')">
             ✍️ Write a Review
           </button>
+          <button class="btn-review" onclick="window.location.href='/product/retrieve/?id=${p.id}'">
+            💬 View Reviews
+          </button>
         </div>
       </div>`;
   }).join("");
+}
+
+// shows one product and all its reviews
+async function loadProduct(id) {
+  document.querySelector(".filter-bar").style.display = "none";
+  document.querySelector(".stats-bar").style.display = "none";
+  document.getElementById("productGrid").style.display = "none";
+
+  try {
+    const res = await fetch(`/api/product/retrieve/${id}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    const data = await res.json();
+    if (!data.success) {
+      showError(data.message);
+      return;
+    }
+
+    const product = data.product;
+    document.querySelector(".page-header h1").textContent = product.name;
+    document.querySelector(".page-header p").textContent = product.description || "";
+
+    const detail = document.getElementById("productDetail");
+    addText(detail, "p", `Price: S$${parseFloat(product.unitPrice).toFixed(2)}`);
+    addText(detail, "p", `Type: ${product.productType}`);
+    addText(detail, "p", `Country: ${product.country}`);
+    addText(detail, "p", `Manufactured On: ${new Date(product.manufacturedOn).toLocaleDateString()}`);
+    addText(detail, "h2", "Reviews For This Product");
+
+    if (data.reviews.length === 0) {
+      addText(detail, "p", "No reviews yet.");
+    }
+    data.reviews.forEach((review) => showReview(detail, review));
+  } catch (err) {
+    console.error(err);
+    showError("Failed to load product. Please try again.");
+  }
+}
+
+// builds one review card
+function showReview(parent, review) {
+  const card = document.createElement("div");
+  card.style.cssText = "background:#fff; padding:20px 24px; margin:16px 0; border-radius:12px;";
+
+  addText(card, "h3", `Member Username: ${review.username}`);
+  addText(card, "p", `Rating: ${"⭐".repeat(review.reviewRating)}`);
+  addText(card, "p", `Review Text: ${review.reviewContent}`);
+  addText(card, "p", `Last Updated: ${new Date(review.lastUpdated).toLocaleString("en-US")}`);
+
+  parent.appendChild(card);
+}
+
+function addText(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
 }
 
 function filterProducts() {
