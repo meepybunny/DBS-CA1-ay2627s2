@@ -19,27 +19,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-// =============================================================
-// TODO: Implement this function to create a comment
-// This function should:
-// 1. Read the review ID and comment text from the form
-// 2. Send a POST request to /api/comment/create
-// 3. Display a success or error message
-// =============================================================
-function createComment(reviewId) {
-  // TODO: Students to implement this function
-}
-
-// =============================================================
-// TODO: Implement this function to delete a comment
-// This function should:
-// 1. Read the comment ID from the form
-// 2. Send a DELETE request to /api/comment/delete
-// 3. Display a success or error message
-// =============================================================
-function deleteComment(commentId) {
-  // TODO: Students to implement this function
-}
+// ==================== ALL PRODUCTS ====================
 
 async function loadProducts() {
   const token = localStorage.getItem("token");
@@ -103,7 +83,28 @@ function renderProducts(products) {
   }).join("");
 }
 
-// shows one product and all its reviews
+function filterProducts() {
+  const search = document.getElementById("searchInput").value.toLowerCase();
+  const category = document.getElementById("categoryFilter").value;
+  const sort = document.getElementById("sortFilter").value;
+
+  let filtered = allProducts.filter((p) => {
+    const matchSearch =
+      p.name.toLowerCase().includes(search) ||
+      (p.description && p.description.toLowerCase().includes(search));
+    const matchCategory = !category || p.productType === category;
+    return matchSearch && matchCategory;
+  });
+
+  if (sort === "price-asc") filtered.sort((a, b) => a.unitPrice - b.unitPrice);
+  else if (sort === "price-desc") filtered.sort((a, b) => b.unitPrice - a.unitPrice);
+  else if (sort === "name-asc") filtered.sort((a, b) => a.name.localeCompare(b.name));
+
+  renderProducts(filtered);
+}
+
+// ==================== ONE PRODUCT AND ITS REVIEWS ====================
+
 async function loadProduct(id) {
   document.querySelector(".filter-bar").style.display = "none";
   document.querySelector(".stats-bar").style.display = "none";
@@ -140,7 +141,7 @@ async function loadProduct(id) {
   }
 }
 
-// builds one review card
+// builds one review card with its comments
 function showReview(parent, review) {
   const card = document.createElement("div");
   card.style.cssText = "background:#fff; padding:20px 24px; margin:16px 0; border-radius:12px;";
@@ -150,34 +151,137 @@ function showReview(parent, review) {
   addText(card, "p", `Review Text: ${review.reviewContent}`);
   addText(card, "p", `Last Updated: ${new Date(review.lastUpdated).toLocaleString("en-US")}`);
 
+  addText(card, "h4", "Comments").style.marginTop = "16px";
+  addText(card, "div", "").id = `comments-${review.reviewId}`;
+  addCommentForm(card, review.reviewId, null, "Comment");
+  addText(card, "p", "").id = `message-${review.reviewId}`;
+
   parent.appendChild(card);
+  loadComments(review.reviewId);
 }
+
+// ==================== COMMENTS ====================
+
+// loads all comments for one review
+async function loadComments(reviewId) {
+  const box = document.getElementById(`comments-${reviewId}`);
+  try {
+    const res = await fetch(`/api/comment/retrieve/${reviewId}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    const data = await res.json();
+    box.innerHTML = "";
+    if (!data.success) {
+      addText(box, "p", data.message);
+      return;
+    }
+    if (data.comments.length === 0) {
+      addText(box, "p", "No comments yet.");
+    }
+    data.comments.forEach((comment) => showComment(box, reviewId, comment));
+  } catch (err) {
+    console.error(err);
+    box.textContent = "Failed to load comments.";
+  }
+}
+
+// builds one comment, moved to the right by its depth
+function showComment(box, reviewId, comment) {
+  const row = document.createElement("div");
+  row.style.cssText = "border-left:3px solid #cdd8e4; padding:6px 12px; margin-top:10px;";
+  row.style.marginLeft = `${Math.min(comment.depth, 6) * 28}px`;
+
+  if (comment.status === "DELETED") {
+    addText(row, "p", "[deleted]").style.color = "#888";
+  } else {
+    addText(row, "strong", comment.username);
+    addText(row, "p", comment.commentContent);
+    addText(row, "small", new Date(comment.createdAt).toLocaleString("en-US"));
+
+    const replyButton = addText(row, "button", "Reply");
+    replyButton.style.marginLeft = "10px";
+    replyButton.onclick = () => {
+      replyButton.disabled = true;
+      addCommentForm(row, reviewId, comment.commentId, "Send reply");
+    };
+
+    // only show Delete on the member's own comments
+    if (comment.memberId === Number(localStorage.getItem("memberId"))) {
+      const deleteButton = addText(row, "button", "Delete");
+      deleteButton.style.marginLeft = "6px";
+      deleteButton.onclick = () => deleteComment(reviewId, comment.commentId);
+    }
+  }
+  box.appendChild(row);
+}
+
+// the same form is used for comments and replies
+function addCommentForm(parent, reviewId, parentCommentId, buttonText) {
+  const form = document.createElement("form");
+  form.style.cssText = "display:flex; gap:8px; margin-top:12px;";
+
+  const input = document.createElement("input");
+  input.placeholder = parentCommentId ? "Write a reply..." : "Write a comment...";
+  input.style.cssText = "flex:1; padding:8px; font:inherit;";
+  form.appendChild(input);
+  addText(form, "button", buttonText);
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const success = await createComment(reviewId, input.value, parentCommentId);
+    if (success) {
+      form.reset();
+    }
+  };
+  parent.appendChild(form);
+}
+
+// parentCommentId is null for a top-level comment
+function createComment(reviewId, content, parentCommentId) {
+  return sendCommentRequest(reviewId, "/api/comment/create", "POST", { reviewId, content, parentCommentId });
+}
+
+function deleteComment(reviewId, commentId) {
+  return sendCommentRequest(reviewId, "/api/comment/delete", "DELETE", { commentId });
+}
+
+// sends the request, shows the message, then reloads the comments
+async function sendCommentRequest(reviewId, url, method, body) {
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    showCommentMessage(reviewId, data);
+    if (data.success) {
+      loadComments(reviewId);
+    }
+    return data.success;
+  } catch (err) {
+    console.error(err);
+    showCommentMessage(reviewId, { success: false, message: "Cannot connect to server." });
+    return false;
+  }
+}
+
+function showCommentMessage(reviewId, data) {
+  const el = document.getElementById(`message-${reviewId}`);
+  el.textContent = data.message;
+  el.style.color = data.success ? "#1c5c2b" : "#b3261e";
+}
+
+// ==================== HELPERS ====================
 
 function addText(parent, tag, text) {
   const el = document.createElement(tag);
   el.textContent = text;
   parent.appendChild(el);
   return el;
-}
-
-function filterProducts() {
-  const search = document.getElementById("searchInput").value.toLowerCase();
-  const category = document.getElementById("categoryFilter").value;
-  const sort = document.getElementById("sortFilter").value;
-
-  let filtered = allProducts.filter((p) => {
-    const matchSearch =
-      p.name.toLowerCase().includes(search) ||
-      (p.description && p.description.toLowerCase().includes(search));
-    const matchCategory = !category || p.productType === category;
-    return matchSearch && matchCategory;
-  });
-
-  if (sort === "price-asc") filtered.sort((a, b) => a.unitPrice - b.unitPrice);
-  else if (sort === "price-desc") filtered.sort((a, b) => b.unitPrice - a.unitPrice);
-  else if (sort === "name-asc") filtered.sort((a, b) => a.name.localeCompare(b.name));
-
-  renderProducts(filtered);
 }
 
 function goToReview(productId, productName) {
