@@ -6,6 +6,7 @@ const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
 const reviewRoutes = require("./routes/reviews");
 const commentsRoutes = require("./routes/comments");
+const dashboardRoutes = require("./routes/dashboard");
 const app = express();
 
 app.use(express.json());
@@ -17,6 +18,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/product", productRoutes);
 app.use("/api/review", reviewRoutes);
 app.use("/api/comment", commentsRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 // Serve HTML pages
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "auth", "login", "index.html"));
